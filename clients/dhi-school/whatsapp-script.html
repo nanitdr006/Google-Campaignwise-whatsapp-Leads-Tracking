@@ -1,0 +1,79 @@
+<!-- ============================================================
+     Dhi School – Campaign-wise WhatsApp message (for the AiSensy WhatsApp widget)
+     Site: https://info.dhischools.com/
+     Paste just before </body> (SwipePages: Page settings > Custom code > Body/Footer)
+     or in a GTM Custom HTML tag (GTM-58LJT6TM) that fires on All Pages.
+     ============================================================ -->
+<script>
+(function () {
+  // WhatsApp number (country code + number, no +, no spaces)
+  var WHATSAPP_NUMBER = "917353463444";
+
+  // Message when the campaign is unknown (organic, direct, etc.)
+  var DEFAULT_MESSAGE = "Hello, I'm interested in admissions at Dhi School. Please share the details.";
+
+  // Campaign name (utm_campaign) -> WhatsApp message
+  // Every message is worded differently so the admissions team can tell the source.
+  var campaignMap = {
+    "DHI-SN-Neighbourhood_Locations": "Hi, I'm looking for a school near my home. Please share Dhi School's location and admission details.",
+    "DHI|Google_Search|International": "Hello, I'm looking for an international school for my child. Please share details about Dhi School.",
+    "DHI-GoogleSearch-CBSE":           "Hi, I'm interested in CBSE admissions at Dhi School. Please share the details.",
+    "DHI-Google-Search-Brand":         "Hi Dhi School, I'd like to know more about admissions for my child.",
+    "DHI|GoogleSearch|Generic":        "Hey, I'm looking for a good school for my child. Please share the admission details.",
+    "DHI|GoogleSearch|Competitors":    "Hello, I'm comparing schools for my child. What makes Dhi School different?",
+    "8V-Dhi-Video-Awareness":          "Hi, I saw your video. I'd like to know more about Dhi School."
+  };
+
+  // ---------- no changes needed below this line ----------
+
+  // Match names while ignoring case, spaces and symbols (| - _),
+  // so "DHI|GoogleSearch|Generic" also matches "dhi%7Cgooglesearch%7Cgeneric".
+  function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  var map = {};
+  Object.keys(campaignMap).forEach(function (k) { map[norm(k)] = campaignMap[k]; });
+
+  // Campaign from the URL, remembered for the rest of the visit
+  var KEY = "dhi_utm_campaign";
+  var params = new URLSearchParams(window.location.search);
+  var campaign = (params.get("utm_campaign") || params.get("utm_campaign__c") || "").trim();
+  try {
+    if (campaign) sessionStorage.setItem(KEY, campaign);
+    else campaign = sessionStorage.getItem(KEY) || "";
+  } catch (e) {}
+
+  var message = map[norm(campaign)] || DEFAULT_MESSAGE;
+  var waUrl = "https://api.whatsapp.com/send?phone=" + WHATSAPP_NUMBER +
+              "&text=" + encodeURIComponent(message);
+
+  function track() {
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ event: "whatsapp_click", wa_campaign: campaign || "(none)" });
+  }
+
+  // 1) AiSensy widget: its "Start chat" button opens https://wa.aisensy.com/<id>
+  //    with window.open. Send the visitor straight to WhatsApp with our message.
+  var AISENSY = /^https?:\/\/wa\.aisensy\.com\//i;
+  var WA = /(api\.whatsapp\.com\/send|wa\.me\/|whatsapp:\/\/send)/i;
+  var originalOpen = window.open;
+  window.open = function (url) {
+    var u = String(url || "");
+    if (AISENSY.test(u) || WA.test(u)) {
+      track();
+      return originalOpen.call(window, waUrl, "_blank");
+    }
+    return originalOpen.apply(window, arguments);
+  };
+
+  // 2) Any normal WhatsApp link on the page (now or added later)
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[href]");
+    if (!a) return;
+    var href = a.getAttribute("href") || "";
+    if (!WA.test(href) && !AISENSY.test(href)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    track();
+    originalOpen.call(window, waUrl, "_blank");
+  }, true);
+})();
+</script>

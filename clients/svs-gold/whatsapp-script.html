@@ -1,0 +1,73 @@
+<!-- ============================================================
+     SVS Gold – Campaign-wise WhatsApp message (for the Interakt chat widget)
+     Site: https://info.svsgold.com/
+     Paste just before </body> (SwipePages: Page settings > Custom code > Body/Footer)
+     or in a GTM Custom HTML tag that fires on All Pages.
+     ============================================================ -->
+<script>
+(function () {
+  // Message when the campaign is unknown (organic, direct, etc.)
+  var DEFAULT_MESSAGE = "Hi, I'm interested in SVS Gold. Please share the details.";
+
+  // Campaign name (utm_campaign) -> WhatsApp message
+  var campaignMap = {
+    "DG_8V_SVS_CI":         "Hi, I saw your ad. What is today's gold selling price at SVS Gold?",
+    "Leads-Search-1":       "Hello, I want to sell my gold. Please share the details.",
+    "SN_8V_SVS_Brand":      "Hi SVS Gold, I'd like to know more about selling my gold.",
+    "SN_8V_SVS_Pledge_gold":"Hi, I want to release my pledged gold and sell it. Please help.",
+    "SN_8V_SVS_Competitor": "Hello, I'm comparing gold buyers. What price does SVS Gold offer?",
+    "SN_8V_SVS_Nearme":     "Hi, I'm looking for a gold buyer near me. Please share your nearest branch.",
+    "SN_8V_SVS_Hyderabad":  "Hi, I want to sell gold in Hyderabad. Please share branch details.",
+    "SN_8V_SVS_Generic":    "Hey, I want to sell my old gold for instant cash. Please share the process."
+  };
+
+  // ---------- no changes needed below this line ----------
+
+  var map = {};
+  Object.keys(campaignMap).forEach(function (k) { map[k.toLowerCase()] = campaignMap[k]; });
+
+  // Campaign from the URL, remembered for the rest of the visit
+  var KEY = "svs_utm_campaign";
+  var params = new URLSearchParams(window.location.search);
+  var campaign = (params.get("utm_campaign") || params.get("utm_campaign__c") || "").trim();
+  try {
+    if (campaign) sessionStorage.setItem(KEY, campaign);
+    else campaign = sessionStorage.getItem(KEY) || "";
+  } catch (e) {}
+
+  var message = map[campaign.toLowerCase()] || DEFAULT_MESSAGE;
+  var WA = /(api\.whatsapp\.com\/send|wa\.me\/|whatsapp:\/\/send)/i;
+
+  function fixLink(a) {
+    var href = a.getAttribute("href") || "";
+    if (!WA.test(href)) return;
+    var url;
+    try { url = new URL(href, window.location.href); } catch (e) { return; }
+    if (url.searchParams.get("text") === message) return;   // already done
+    url.searchParams.delete("text");
+    var base = url.toString();
+    a.setAttribute("href", base + (url.search ? "&" : "?") + "text=" + encodeURIComponent(message));
+
+    if (!a.__svsTracked) {
+      a.__svsTracked = true;
+      a.addEventListener("click", function () {
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({ event: "whatsapp_click", wa_campaign: campaign || "(none)" });
+      });
+    }
+  }
+
+  // The Interakt widget draws its "START CHAT" button inside iframes,
+  // so we look in the page AND inside every same-site iframe.
+  function scan(doc) {
+    if (!doc) return;
+    doc.querySelectorAll("a[href]").forEach(fixLink);
+    doc.querySelectorAll("iframe").forEach(function (f) {
+      try { scan(f.contentDocument); } catch (e) {}   // other-site iframes are skipped
+    });
+  }
+
+  scan(document);
+  setInterval(function () { scan(document); }, 1000);
+})();
+</script>

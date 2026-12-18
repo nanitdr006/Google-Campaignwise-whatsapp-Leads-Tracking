@@ -1,0 +1,92 @@
+<!-- ============================================================
+     Campaign-wise WhatsApp message – UNIVERSAL TEMPLATE
+     Works with: normal WhatsApp links/buttons, Interakt widget, AiSensy widget.
+     Edit ONLY the 3 settings in the "EDIT HERE" section.
+     Paste before </body> (SwipePages: Settings > Custom Code > Body/Footer)
+     or in a GTM Custom HTML tag that fires on All Pages.
+     ============================================================ -->
+<script>
+(function () {
+  /* ======================= EDIT HERE ======================= */
+
+  // 1) WhatsApp number: country code + number, no "+", no spaces
+  var WHATSAPP_NUMBER = "91XXXXXXXXXX";
+
+  // 2) Message when the campaign is unknown (organic, direct, etc.)
+  var DEFAULT_MESSAGE = "Hi, I'm interested in BRAND. Please share the details.";
+
+  // 3) Campaign name (exactly as in Google Ads) -> WhatsApp message
+  //    Word every message differently so the sales team can tell the source.
+  //    Every line ends with a comma.
+  var campaignMap = {
+    "CAMPAIGN_NAME_1": "Hi, message for campaign 1.",
+    "CAMPAIGN_NAME_2": "Hello, message for campaign 2.",
+    "CAMPAIGN_NAME_3": "Hey, message for campaign 3.",
+  };
+
+  /* ============== NO CHANGES NEEDED BELOW THIS LINE ============== */
+
+  // Names match ignoring capitals, spaces and symbols (| - _ etc.)
+  function norm(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  var map = {};
+  Object.keys(campaignMap).forEach(function (k) { map[norm(k)] = campaignMap[k]; });
+
+  // Campaign from the URL, remembered for the rest of the visit
+  var KEY = "wa_utm_campaign";
+  var params = new URLSearchParams(window.location.search);
+  var campaign = (params.get("utm_campaign") || params.get("utm_campaign__c") || "").trim();
+  try {
+    if (campaign) sessionStorage.setItem(KEY, campaign);
+    else campaign = sessionStorage.getItem(KEY) || "";
+  } catch (e) {}
+
+  var message = map[norm(campaign)] || DEFAULT_MESSAGE;
+  var WA = /(api\.whatsapp\.com\/send|wa\.me\/|whatsapp:\/\/send)/i;
+  var AISENSY = /^https?:\/\/wa\.aisensy\.com\//i;
+
+  function phoneFrom(href) {
+    var m = String(href).match(/wa\.me\/(\d+)/) || String(href).match(/[?&]phone=(\d+)/);
+    return m ? m[1] : WHATSAPP_NUMBER;
+  }
+  function waUrl(phone) {
+    return "https://api.whatsapp.com/send?phone=" + phone + "&text=" + encodeURIComponent(message);
+  }
+  function track() {
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ event: "whatsapp_click", wa_campaign: campaign || "(none)" });
+  }
+
+  // A) WhatsApp links on the page and inside widget iframes (e.g. Interakt):
+  //    rewrite the link so it carries the campaign message.
+  function fixLink(a) {
+    var href = a.getAttribute("href") || "";
+    if (!WA.test(href)) return;
+    var target = waUrl(phoneFrom(href));
+    if (href !== target) a.setAttribute("href", target);
+    if (!a.__waTracked) {
+      a.__waTracked = true;
+      a.addEventListener("click", track);
+    }
+  }
+  function scan(doc) {
+    if (!doc) return;
+    doc.querySelectorAll("a[href]").forEach(fixLink);
+    doc.querySelectorAll("iframe").forEach(function (f) {
+      try { scan(f.contentDocument); } catch (e) {}   // other-site iframes are skipped
+    });
+  }
+  scan(document);
+  setInterval(function () { scan(document); }, 1000);
+
+  // B) Widgets that open WhatsApp with window.open (e.g. AiSensy "Start chat")
+  var originalOpen = window.open;
+  window.open = function (url) {
+    var u = String(url || "");
+    if (AISENSY.test(u) || WA.test(u)) {
+      track();
+      return originalOpen.call(window, waUrl(WA.test(u) ? phoneFrom(u) : WHATSAPP_NUMBER), "_blank");
+    }
+    return originalOpen.apply(window, arguments);
+  };
+})();
+</script>
